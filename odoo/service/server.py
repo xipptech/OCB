@@ -537,10 +537,25 @@ class ThreadedServer(CommonServer):
                             _logger.warning('cron%d encountered an Exception:', number, exc_info=True)
                         thread.start_time = None
         while True:
-            conn = odoo.sql_db.db_connect('postgres')
-            with contextlib.closing(conn.cursor()) as cr:
-                _run_cron(cr)
-                cr._cnx.close()
+            try:
+                conn = odoo.sql_db.db_connect('postgres')
+                with contextlib.closing(conn.cursor()) as cr:
+                    try:
+                        _run_cron(cr)
+                    finally:
+                        # never give the LISTENing connection back to the pool
+                        cr._cnx.close()
+            except Exception:
+                # The database may go away at any time (restart, failover...)
+                # and then pg_conn.poll() or the reconnection raise outside of
+                # the per-database try/except of _run_cron. Without this the
+                # thread dies silently and no cron runs until the process is
+                # restarted. Same sleep as the polling loop, to also avoid
+                # hammering a database that is still down.
+                _logger.warning('cron%d lost its connection to the database, reconnecting in %ss:',
+                                number, SLEEP_INTERVAL + number, exc_info=True)
+                time.sleep(SLEEP_INTERVAL + number)
+                continue
             _logger.info('cron%d max age (%ss) reached, releasing connection.', number, config['limit_time_worker_cron'])
 
     def cron_spawn(self):

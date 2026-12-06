@@ -49,6 +49,7 @@ from . import test_qweb
 from . import test_res_config
 from . import test_res_lang
 from . import test_search
+from . import test_server_cron_thread
 from . import test_split_table
 from . import test_sql
 from . import test_translate
